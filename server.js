@@ -46,6 +46,7 @@ wss.on('connection', (ws) => {
         if (room.teams[t].length < MAX_TEAM) { room.teams[t].push({ uid, name }); color = t; }
       }
       ws.room = id;
+      ws.uid = uid;
       ws.color = color || null; // null = зритель
       room.sockets.add(ws);
       broadcast(room);
@@ -58,6 +59,16 @@ wss.on('connection', (ws) => {
     if (msg.type === 'move') {
       if (!ws.color || ws.color !== room.game.turn) return;
       if (Checkers.applyMove(room.game, msg.from, msg.to)) broadcast(room);
+    }
+    // Реакции-смайлики: отправляем всем в комнате (не чаще 1 раза в секунду)
+    if (msg.type === 'react') {
+      const i = Number(msg.i);
+      const now = Date.now();
+      if (!Number.isInteger(i) || i < 0 || i > 20 || now - (ws.lastReact || 0) < 1000) return;
+      ws.lastReact = now;
+      const who = [...room.teams.w, ...room.teams.b].find(p => p.uid === ws.uid);
+      const out = JSON.stringify({ type: 'react', i, name: who ? who.name : 'Зритель' });
+      for (const s of room.sockets) s.send(out);
     }
     if (msg.type === 'restart' && ws.color) {
       room.game = Checkers.newGame();
